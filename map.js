@@ -38,7 +38,14 @@ export function createMap({ onSelect, onBrowse }) {
   let demoPromise;
   let selected;
 
-  const panes = { ROAD: 410, BUILDING: 420, POND: 425, TREE: 430, selected: 440 };
+  const panes = {
+  ROAD: 410,
+  BUILDING: 420,
+  POND: 425,
+  TREE: 430,
+  activeList: 435,
+  selected: 440,
+};
   for (const [key, z] of Object.entries(panes)) {
     const pane = map.createPane(key);
     pane.style.zIndex = z;
@@ -53,6 +60,33 @@ export function createMap({ onSelect, onBrowse }) {
     }),
   }).addTo(map);
 
+    // Assets belonging to the currently active list.
+  // This layer is independent of the individually selected asset.
+  let activeAssets = [];
+
+  const activeHighlight = L.geoJSON(null, {
+    pane: "activeList",
+    interactive: false,
+
+    style: feature => ({
+      color: "#b45f18",
+      weight: feature.properties?.kind === "ROAD" ? 7 : 4,
+      opacity: 1,
+      fillColor: "#ffc46b",
+      fillOpacity: 0.38,
+    }),
+
+    pointToLayer: (_, position) => L.circleMarker(position, {
+      pane: "activeList",
+      interactive: false,
+      radius: 9,
+      color: "#b45f18",
+      weight: 3,
+      fillColor: "#ffc46b",
+      fillOpacity: 0.95,
+    }),
+  }).addTo(map);
+  
   function draw() {
     for (const group of Object.values(groups)) group.remove();
     layerById = new Map();
@@ -85,6 +119,8 @@ export function createMap({ onSelect, onBrowse }) {
       if (filter === "ALL" || filter === kind) group.addTo(map);
       else group.remove();
     }
+
+    refreshActiveHighlight();
     updateStatus();
   }
 
@@ -201,6 +237,27 @@ export function createMap({ onSelect, onBrowse }) {
     }
   }
 
+  function setActiveAssets(assets = []) {
+    activeAssets = Array.isArray(assets) ? assets : [];
+    refreshActiveHighlight();
+  }
+
+  function refreshActiveHighlight() {
+    activeHighlight.clearLayers();
+
+    const visibleAssets = activeAssets.filter(asset => {
+      const kind = asset?.properties?.kind;
+      return filter === "ALL" || filter === kind;
+    });
+
+    if (visibleAssets.length) {
+      activeHighlight.addData({
+        type: "FeatureCollection",
+        features: visibleAssets,
+      });
+    }
+  }
+  
   function showSelected(asset, recenter = false) {
     selected = asset;
     highlight.clearLayers();
@@ -222,9 +279,17 @@ export function createMap({ onSelect, onBrowse }) {
   document.querySelector("#starter").addEventListener("click", () => setStarter());
   setStarter(false);
 
-  return {
-    setFilter(kind) { filter = kind; applyFilter(); },
+    return {
+    setFilter(kind) {
+      filter = kind;
+      applyFilter();
+    },
+
+    setActiveAssets,
     showSelected,
-    focus() { map.getContainer().focus({ preventScroll: true }); },
+
+    focus() {
+      map.getContainer().focus({ preventScroll: true });
+    },
   };
 }
